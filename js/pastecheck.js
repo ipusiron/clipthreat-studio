@@ -8,6 +8,12 @@ const status = document.getElementById('pastecheckStatus');
 const safe = document.getElementById('pastecheckSafe');
 const timers = createDemoTimers();
 
+function clearAssessment() {
+  result.replaceChildren();
+  safe.textContent = '';
+  status.textContent = '';
+}
+
 window.runPasteCheck = function() {
   timers.cancel();
   const data = checkPasteText(input.value);
@@ -25,6 +31,7 @@ window.runPasteCheck = function() {
 
 window.readPasteCheck = async function() {
   timers.cancel();
+  clearAssessment();
   const generation = timers.generation;
   try {
     const text = await navigator.clipboard.readText();
@@ -39,8 +46,7 @@ window.readPasteCheck = async function() {
 };
 
 window.resetPasteCheck = function() {
-  result.replaceChildren();
-  safe.textContent = '';
+  clearAssessment();
   status.textContent = m('paste.reset');
 };
 
@@ -52,5 +58,8 @@ window.inspectPasteCheck = function() {
   window.open(buildInspectorUrl(input.value, 'paste-check'), '_blank', 'noopener,noreferrer');
 };
 
-input.addEventListener('input', () => timers.cancel());
+input.addEventListener('input', () => {
+  timers.cancel();
+  clearAssessment();
+});
 installDemoResets(['resetPasteCheck'], status, () => timers.cancel(), { readOnly: true });
