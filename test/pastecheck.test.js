@@ -62,3 +62,43 @@ test('paste UI uses safe text, explicit reading and read-only reset installation
   assert.match(source, /generation !== timers.generation/);
   assert.doesNotMatch(source, /innerHTML|writeText|fetch\(|XMLHttpRequest|sendBeacon/);
 });
+
+test('editing or starting a read clears the previous assessment, even when access is denied', async t => {
+  await import('../js/clipthreat-messages.js');
+  const tab = { addEventListener() {} };
+  const elements = {};
+  const createElement = () => ({
+    textContent: '', children: [], append(node) { this.children.push(node); }, replaceChildren() { this.children = []; },
+    addEventListener(type, fn) { this[type] = fn; }, setAttribute() {}, closest() { return tab; }, focus() { this.focused = true; }
+  });
+  let rejectRead;
+  const mocks = {
+    document: { createElement, getElementById: id => elements[id] ??= createElement() },
+    window: {}, navigator: { clipboard: { readText: () => new Promise((_, reject) => { rejectRead = reject; }) } }
+  };
+  for (const [name, value] of Object.entries(mocks)) {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, name);
+    t.after(() => {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else delete globalThis[name];
+    });
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+  }
+  await import('../js/pastecheck.js');
+  const { pastecheckInput: input, pastecheckStatus: status, pastecheckSafe: safe, pastecheckResult: result } = elements;
+  input.value = 'sample';
+  window.runPasteCheck();
+  assert.equal(safe.textContent, 'sample');
+  input.value = 'edited';
+  input.input();
+  assert.deepEqual([safe.textContent, status.textContent, result.children.length], ['', '', 0]);
+  window.runPasteCheck();
+  const request = window.readPasteCheck();
+  assert.deepEqual([safe.textContent, status.textContent, result.children.length], ['', '', 0]);
+  rejectRead(new Error('denied'));
+  await request;
+  assert.ok(status.textContent && input.focused);
+  assert.equal(input.value, 'edited');
+  assert.equal(safe.textContent, '');
+  assert.equal(result.children.length, 0);
+});
